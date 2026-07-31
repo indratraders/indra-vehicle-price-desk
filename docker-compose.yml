@@ -1,0 +1,88 @@
+name: indra-vehicle-price-desk
+
+services:
+  database:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - indra_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - backend
+    security_opt:
+      - no-new-privileges:true
+
+  migrate:
+    image: indra-vehicle-price-desk:local
+    build:
+      context: .
+      target: runner
+    restart: "no"
+    env_file:
+      - .env
+    depends_on:
+      database:
+        condition: service_healthy
+    command: ["node", "scripts/migrate.mjs"]
+    networks:
+      - backend
+    security_opt:
+      - no-new-privileges:true
+
+  application:
+    image: indra-vehicle-price-desk:local
+    build:
+      context: .
+      target: runner
+    restart: unless-stopped
+    env_file:
+      - .env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - frontend
+      - backend
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+
+  nginx:
+    image: nginx:1.28-alpine
+    restart: unless-stopped
+    environment:
+      INTERNAL_HOST: ${INTERNAL_HOST}
+    depends_on:
+      application:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/templates:/etc/nginx/templates:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+    networks:
+      - frontend
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  indra_postgres_data:
+    name: indra_vehicle_price_data
+
+networks:
+  frontend:
+    driver: bridge
+  backend:
+    driver: bridge
+    internal: true

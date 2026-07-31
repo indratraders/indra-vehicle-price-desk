@@ -1,0 +1,14 @@
+node_modules
+.next
+.vinext
+dist
+.wrangler
+.git
+.DS_Store
+.env
+.env.*
+!.env.example
+nginx/certs/*.pem
+backups
+*.zip
+npm-debug.log*
